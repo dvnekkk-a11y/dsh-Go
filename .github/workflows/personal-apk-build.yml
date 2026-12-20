@@ -48,11 +48,6 @@ jobs:
           channel: stable
           cache: true
 
-      # flutter-action does not guarantee that Android command-line tools are
-      # installed or that sdkmanager is available on PATH.
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
@@ -60,7 +55,9 @@ jobs:
       # gradlew is not tracked in this repo, so Gradle comes from setup-gradle.
       # The NDK must match the pins in runtime/tawcroot and runtime/root-pty.
       - name: Install the pinned Android NDK
-        run: sdkmanager --install "ndk;$NDK_VERSION" >/dev/null
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --install "ndk;$NDK_VERSION"
 
       - name: Cache runtime downloads
         uses: actions/cache@v4

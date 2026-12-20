@@ -48,6 +48,11 @@ jobs:
           channel: stable
           cache: true
 
+      # flutter-action does not guarantee that Android command-line tools are
+      # installed or that sdkmanager is available on PATH.
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}

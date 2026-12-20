@@ -56,8 +56,9 @@ jobs:
       # The NDK must match the pins in runtime/tawcroot and runtime/root-pty.
       - name: Install the pinned Android NDK
         run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager --install "ndk;$NDK_VERSION"
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses >/dev/null || true
+          "$sdkmanager" --install "ndk;$NDK_VERSION"
 
       - name: Cache runtime downloads
         uses: actions/cache@v4

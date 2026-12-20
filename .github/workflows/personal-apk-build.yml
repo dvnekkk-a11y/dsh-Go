@@ -1,0 +1,89 @@
+# Personal build: the newest commit of the chosen branch → APK in run artifacts.
+# Nothing is signed with the release key (Gradle falls back to the debug key) and
+# nothing is published: the APK only shows up under this run's "Artifacts".
+#
+# Run it from your FORK's Actions tab ("Build APK artifact" → Run workflow),
+# branch defaults to main = the newest commit. The built APK installs fine,
+# but it is debug-signed: uninstall the store/release one first if versions clash.
+#
+# Omitted compared with the official release: the companion pack (licensed, not
+# in the repo → --no-companion) and the beta channel token.
+name: Build APK artifact
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-apk-artifact-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.47.7 # pinned in .github/workflows/ci.yml
+  GRADLE_VERSION: 9.3.1
+  NDK_VERSION: 28.2.13676358 # pinned by runtime/tawcroot + runtime/root-pty
+  DSH_MAVEN_MIRRORS: 0 # Aliyun mirrors are slow from GitHub-hosted runners
+  TZ: Asia/Shanghai
+
+jobs:
+  apk:
+    name: Build the arm64 release APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      # gradlew is not tracked in this repo, so Gradle comes from setup-gradle.
+      # The NDK must match the pins in runtime/tawcroot and runtime/root-pty.
+      - name: Install the pinned Android NDK
+        run: sdkmanager --install "ndk;$NDK_VERSION" >/dev/null
+
+      - name: Cache runtime downloads
+        uses: actions/cache@v4
+        with:
+          path: runtime/.cache
+          key: runtime-downloads-v1-${{ hashFiles('runtime/build-runtime.sh', 'runtime/locks/**') }}
+          restore-keys: runtime-downloads-v1-
+
+      # The bundled Linux runtime (Ubuntu base + Node + patched DSH) that the APK
+      # carries; produces runtime/out/arm64-v8a, consumed by the Gradle build.
+      - name: Build the arm64 runtime
+        run: bash runtime/build-runtime.sh arm64-v8a
+
+      - name: Flutter plugins and local.properties
+        working-directory: app
+        run: |
+          flutter pub get --enforce-lockfile
+          printf 'sdk.dir=%s\nflutter.sdk=%s\n' "$ANDROID_HOME" "$FLUTTER_ROOT" > android/local.properties
+
+      # --no-companion: the release build normally embeds the licensed companion
+      # pack, which is not in the repository. This build ships without the pet.
+      - name: Build the APK
+        run: tooling/build-apk.sh --release --no-companion
+
+      - name: Upload the APK as a run artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dsh-go-arm64-${{ github.sha }}
+          path: app/build/app/outputs/flutter-apk/app-arm64-release.apk
+          if-no-files-found: error
+          retention-days: 14
